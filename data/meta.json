@@ -1,1 +1,14 @@
-{}
+{
+ "v": 1,
+ "generated": "2026-12-02T17:28:43Z",
+ "stations": 53587,
+ "points": 180671,
+ "live_stations": 27782,
+ "operators": 307,
+ "bytes": {
+  "stations.json.gz": 2016808,
+  "live.json.gz": 274861
+ },
+ "licence": "Licence Ouverte / Open Licence 2.0 — données IRVE, Point d'Accès National transport.data.gouv.fr",
+ "build_seconds": 2.3
+}
