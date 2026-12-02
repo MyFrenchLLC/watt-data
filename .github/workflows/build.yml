@@ -1,0 +1,67 @@
+# Compacte la base nationale des bornes (IRVE) et publie les fichiers pour l'app Watt (GitHub Pages).
+# Base statique : téléchargée une fois par jour (cache). État en direct : à chaque passage (≈ 15 min).
+name: Données Watt
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write   # commit quotidien de meta.json (garde le robot actif : GitHub coupe les tâches planifiées après 60 jours sans activité)
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Date du jour
+        id: day
+        run: echo "d=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Base statique (cache du jour)
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: statique.csv
+          key: irve-statique-${{ steps.day.outputs.d }}
+
+      - name: Télécharger la base statique (≈ 130 Mo, une fois par jour)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: curl -fsSL --retry 3 -o statique.csv https://proxy.transport.data.gouv.fr/resource/consolidation-transport-irve-statique
+
+      - name: Télécharger l'état en direct
+        run: curl -fsSL --retry 3 -o dynamique.csv https://proxy.transport.data.gouv.fr/resource/consolidation-nationale-irve-dynamique
+
+      - name: Compacter
+        run: |
+          python3 scripts/build.py --static statique.csv --dynamic dynamique.csv --out public
+          cp site/index.html public/index.html
+
+      - name: Garder une trace du jour (une fois par jour)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cp public/meta.json data/meta.json
+          git config user.name "watt-data-bot"
+          git config user.email "watt-data-bot@users.noreply.github.com"
+          git add data/meta.json
+          git commit -m "Données du $(date -u +%Y-%m-%d)" || echo "rien à enregistrer"
+          git push || echo "push impossible (non bloquant)"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deploy
+        uses: actions/deploy-pages@v4
